@@ -31,7 +31,11 @@ describe("idle timeout (H-T3)", () => {
   test("activity inside the window keeps the session alive (sliding)", async () => {
     const r = await loginAs(env.base, ADMIN_EMAIL, ADMIN_PASSWORD);
     for (let i = 0; i < 4; i++) {
-      await Bun.sleep(60);
+      // 40ms sleeps against a 120ms window: each gap stays well under the
+      // window even with fetch + scheduling slop under load. A 60ms sleep
+      // flaked once (1 failure in 9 runs) when a loaded run's iteration
+      // gap crossed 120ms — the product was correct, the margin was not.
+      await Bun.sleep(40);
       const me = await fetch(`${env.base}/api/v1/auth/me`, { headers: authHeaders(r.token) });
       expect(me.status).toBe(200);
     }
