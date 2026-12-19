@@ -140,6 +140,15 @@ describe("TOTP enrollment + enforcement flow", () => {
     expect(bad.status).toBe(401);
     expect((await bad.json()).error.code).toBe("totp_invalid");
 
+    // Boundary guard (Session 116 flake): a -30s code generated just
+    // before a 30s step boundary is -2 steps by the time the server
+    // verifies it after argon2, and a +60s code flips to +1 and is
+    // accepted. The product is correct; the test needs margin. If
+    // less than 10s remains in the current step, wait for the next
+    // one so all four offset logins verify inside one step.
+    const msIntoStep = Date.now() % 30_000;
+    if (msIntoStep > 20_000) await Bun.sleep(30_000 - msIntoStep + 50);
+
     for (const offsetMs of [-30_000, 30_000]) {
       const r = await fetch(`${env.base}/api/v1/auth/login`, {
         method: "POST",
@@ -157,7 +166,7 @@ describe("TOTP enrollment + enforcement flow", () => {
       expect(r.status).toBe(401);
       expect((await r.json()).error.code).toBe("totp_invalid");
     }
-  });
+  }, 30_000); // boundary guard above can sleep up to ~10s
 
   test("secrets and codes never appear in audit rows", async () => {
     const rows = env.db
